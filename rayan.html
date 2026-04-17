@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Weather Snapshot</title>
+<style>
+  body {
+    font-family: Arial;
+    margin: 0;
+    background: linear-gradient(to right, #74ebd5, #9face6);
+  }
+
+  main {
+    max-width: 500px;
+    margin: 40px auto;
+    padding: 20px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+  }
+
+  h1 {
+    text-align: center;
+  }
+
+  input {
+    padding: 10px;
+    margin: 8px 0;
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+  }
+
+  button {
+    padding: 10px;
+    margin: 5px 0;
+    width: 100%;
+    border: none;
+    border-radius: 6px;
+    background: #4facfe;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: #00c6ff;
+  }
+
+  #weather {
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 10px;
+    background: #f0f8ff;
+  }
+
+  #status {
+    color: red;
+    text-align: center;
+    min-height: 20px;
+  }
+
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 50px;
+    height: 26px;
+    margin-top: 10px;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    background-color: #ccc;
+    border-radius: 34px;
+    top: 0; left: 0; right: 0; bottom: 0;
+    transition: 0.4s;
+  }
+
+  .slider:before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    border-radius: 50%;
+    transition: 0.4s;
+  }
+
+  input:checked + .slider {
+    background-color: #4facfe;
+  }
+
+  input:checked + .slider:before {
+    transform: translateX(24px);
+  }
+
+  #unitLabel {
+    font-weight: bold;
+    margin-top: 5px;
+  }
+
+  @media (max-width: 600px) {
+    main {
+      margin: 10px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<main>
+  <h1>🌤️ Weather Snapshot</h1>
+
+  <label for="city">Enter city:</label>
+  <input id="city" type="text" placeholder="e.g. London">
+
+  <button onclick="getWeather()">Search</button>
+
+  <label class="switch">
+    <input type="checkbox" id="unitToggle">
+    <span class="slider"></span>
+  </label>
+  <p id="unitLabel">Celsius (°C)</p>
+
+  <p id="status"></p>
+  <section id="weather"></section>
+</main>
+
+<script>
+let isCelsius = true;
+let weatherData = null;
+let currentCity = "";
+
+// INIT
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("city").value = "London";
+
+  const toggle = document.getElementById("unitToggle");
+  toggle.checked = false;
+  toggle.addEventListener("change", handleToggle);
+
+  updateUnitLabel();
+  getWeather();
+});
+
+// Convert temperature
+function convert(temp) {
+  return isCelsius ? temp : (temp * 9) / 5 + 32;
+}
+
+// Status messages
+function setStatus(message) {
+  document.getElementById("status").innerText = message;
+}
+
+// Get coordinates
+async function getCoordinates(city) {
+  const res = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${city}`
+  );
+
+  const data = await res.json();
+
+  if (!data.results) {
+    throw new Error("No results found");
+  }
+
+  return data.results[0];
+}
+
+// Fetch weather
+async function getWeather() {
+  const city = document.getElementById("city").value;
+
+  if (!city) {
+    setStatus("Please enter a city.");
+    return;
+  }
+
+  setStatus("Loading...");
+
+  try {
+    const location = await getCoordinates(city);
+
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto`
+    );
+
+    weatherData = await res.json();
+    currentCity = location.name;
+
+    displayWeather(currentCity);
+    setStatus("");
+
+  } catch (error) {
+    setStatus("Error: " + error.message);
+  }
+}
+
+// Display weather
+function displayWeather(city) {
+  const current = weatherData.current_weather;
+  const daily = weatherData.daily;
+
+  let html = `<h2>${city}</h2>`;
+
+  html += `<p><strong>Current:</strong> ${convert(current.temperature).toFixed(1)}°${isCelsius ? "C" : "F"}</p>`;
+
+  html += "<h3>Forecast:</h3>";
+
+  for (let i = 0; i < 3; i++) {
+    html += `
+      <p>
+        Day ${i + 1}: 
+        ${convert(daily.temperature_2m_max[i]).toFixed(1)}° /
+        ${convert(daily.temperature_2m_min[i]).toFixed(1)}°
+      </p>
+    `;
+  }
+
+  document.getElementById("weather").innerHTML = html;
+}
+
+// Toggle handler
+function handleToggle() {
+  isCelsius = !isCelsius;
+  updateUnitLabel();
+
+  if (weatherData) {
+    displayWeather(currentCity);
+  }
+}
+
+// Update label text
+function updateUnitLabel() {
+  const label = document.getElementById("unitLabel");
+  label.innerText = isCelsius ? "Celsius (°C)" : "Fahrenheit (°F)";
+}
+</script>
+
+</body>
+</html>
